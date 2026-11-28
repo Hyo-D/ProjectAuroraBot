@@ -2,8 +2,9 @@ const { SlashCommandBuilder, AttachmentBuilder, EmbedBuilder } = require('discor
 const fs = require('fs');
 const path = require('path');
 const axios = require('axios');
-const FormData = require('form-data');
 const { exec } = require('child_process');
+const { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL, CATBOX_TTL } = require('../constants');
+const { uploadToCatbox } = require('../utils/fileUploader');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -77,11 +78,10 @@ module.exports = {
                 });
             });
 
-            // 5. Validación de peso y envío (Reutilizando tu lógica de Catbox/Litterbox)
+            // 5. Validación de peso y envío
             const stats = fs.statSync(outputPath);
-            const fileSizeInMB = stats.size / (1024 * 1024);
 
-            if (fileSizeInMB <= 8) {
+            if (stats.size <= MAX_UPLOAD_BYTES) {
                 const finalAttachment = new AttachmentBuilder(outputPath);
 
                 const embed = new EmbedBuilder()
@@ -96,20 +96,11 @@ module.exports = {
                     files: [finalAttachment]
                 });
             } else {
-                await interaction.editReply("El resultado PNG excede los 8MB de Discord. Transfiriendo a servidor temporal...");
+                await interaction.editReply(`El resultado PNG excede los ${MAX_UPLOAD_LABEL} de Discord. Transfiriendo a servidor temporal...`);
 
-                const form = new FormData();
-                form.append('reqtype', 'fileupload');
-                form.append('time', '24h');
-                form.append('fileToUpload', fs.createReadStream(outputPath));
+                const url = await uploadToCatbox(outputPath);
 
-                const uploadRes = await axios.post('https://litterbox.catbox.moe/resources/internals/api.php', form, {
-                    headers: form.getHeaders(),
-                    maxBodyLength: Infinity,
-                    maxContentLength: Infinity
-                });
-
-                await interaction.editReply(`La imagen en alta resolución excede el límite de Discord. Enlace de descarga (Expira en 24h):\n${uploadRes.data}`);
+                await interaction.editReply(`La imagen en alta resolución excede el límite de Discord. Enlace de descarga (Expira en ${CATBOX_TTL}):\n${url}`);
             }
 
         } catch (error) {

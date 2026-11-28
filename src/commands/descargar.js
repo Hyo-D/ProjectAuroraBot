@@ -2,13 +2,13 @@ const {
     ContextMenuCommandBuilder,
     ApplicationCommandType,
     ApplicationIntegrationType,
-    InteractionContextType,
-    MessageFlags
+    InteractionContextType
 } = require('discord.js');
 const fs = require('fs');
 const { buildSocialReply } = require('../services/socialService');
+const { toOriginalLink } = require('../utils/embedProviders');
 
-const supportedRegex = /https?:\/\/(?:[a-z0-9-]+\.)*(?:tiktok\.com|twitter\.com|x\.com|fxtwitter\.com|vxtwitter\.com|instagram\.com|vxinstagram\.com|facebook\.com|pinterest\.[a-z.]+|pin\.it)\/[^\s]+/i;
+const supportedRegex = /https?:\/\/(?:[a-z0-9-]+\.)*(?:tiktok\.com|tnktok\.com|twitter\.com|x\.com|fxtwitter\.com|vxtwitter\.com|instagram\.com|vxinstagram\.com|eeinstagram\.com|facebook\.com|pinterest\.[a-z.]+|pin\.it)\/[^\s]+/i;
 
 module.exports = {
     data: new ContextMenuCommandBuilder()
@@ -26,17 +26,11 @@ module.exports = {
             || target.embeds?.find(e => e.url && supportedRegex.test(e.url))?.url;
 
         if (!link) {
-            return interaction.editReply({
-                content: "No encontré ningún enlace compatible en este mensaje.",
-                flags: MessageFlags.Ephemeral
-            });
+            return interaction.editReply("No encontré ningún enlace compatible en este mensaje.");
         }
 
-        // Si ya venía como fxtwitter/vxtwitter/etc., lo normalizamos al dominio original
-        link = link
-            .replace(/(?:fx|vx)twitter\.com/i, 'twitter.com')
-            .replace(/vxinstagram\.com/i, 'instagram.com')
-            .replace(/tnktok\.com/i, 'tiktok.com');
+        // Si ya venía como fxtwitter/vxinstagram/etc., lo normalizamos al dominio original
+        link = toOriginalLink(link);
 
         let cleanupPath = null;
         try {

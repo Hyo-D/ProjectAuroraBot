@@ -1,8 +1,9 @@
-const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const axios = require('axios');
 const { create } = require('youtube-dl-exec');
 const youtubedl = create('/usr/local/bin/yt-dlp');
 const { downloadAndPrepareSocialVideo } = require('./videoService');
+const { embedLink, switchButton } = require('../utils/embedProviders');
 
 const downloadButton = () => new ButtonBuilder()
     .setCustomId('download_social_content')
@@ -10,23 +11,58 @@ const downloadButton = () => new ButtonBuilder()
     .setStyle(ButtonStyle.Primary)
     .setEmoji('📥');
 
+const cleanTrailing = link => link.replace(/[.,;!?)]+$/, '');
+
+const HOSTS = {
+    twitter: /^https?:\/\/(?:[a-z0-9-]+\.)*(?:twitter|x)\.com\//i,
+    tiktok: /^https?:\/\/(?:[a-z0-9-]+\.)*tiktok\.com\//i,
+    instagram: /^https?:\/\/(?:[a-z0-9-]+\.)*instagram\.com\//i,
+    facebook: /^https?:\/\/(?:[a-z0-9-]+\.)*facebook\.com\//i,
+    pinterest: /^https?:\/\/(?:[a-z0-9-]+\.)*(?:pinterest\.[a-z.]+\/pin\/|pin\.it\/)/i,
+};
+
 /**
- * Devuelve { payload, cleanupPath } listo para interaction.editReply().
+ * Devuelve la plataforma del enlace ('twitter' | 'tiktok' | 'instagram' |
+ * 'facebook' | 'pinterest') o null si no es compatible / no vale la pena procesarlo
+ * (p. ej. publicaciones de Facebook que no son video).
+ */
+function classifyLink(rawLink) {
+    const link = cleanTrailing(rawLink);
+    const platform = Object.keys(HOSTS).find(p => HOSTS[p].test(link));
+    if (!platform) return null;
+
+    if (platform === 'facebook') {
+        const downloadable = ['/reels/', '/share/v/', '/share/r/', '/watch/', 'video.php'].some(p => link.includes(p));
+        if (!downloadable) return null;
+        if (link.includes('/watch/') && !link.includes('?v=')) return null;
+    }
+    return platform;
+}
+
+/** Revisa con yt-dlp si el enlace tiene video. Devuelve false si no se pudo extraer. */
+async function probeHasVideo(link) {
+    try {
+        const metadata = await youtubedl(link, { dumpJson: true, noWarnings: true });
+        return metadata.duration > 0 || (metadata.vcodec && metadata.vcodec !== 'none');
+    } catch {
+        console.log(`[Aviso] yt-dlp no pudo extraer metadatos de ${link}.`);
+        return false;
+    }
+}
+
+/**
+ * Devuelve { payload, cleanupPath } listo para editReply()/edit().
  * Devuelve null si el enlace no es compatible.
  */
 async function buildSocialReply(rawLink) {
-    const link = rawLink.replace(/[.,;!?)]+$/, '');
-
-    const isTwitter = /(?:twitter|x)\.com/i.test(link);
-    const isTikTok = /tiktok\.com/i.test(link);
-    const isInstagram = /instagram\.com/i.test(link);
-    const isFacebook = /facebook\.com/i.test(link);
-    const isPinterest = /pinterest\.[a-z.]+\/pin\/|pin\.it\//i.test(link);
+    const link = cleanTrailing(rawLink);
+    const platform = classifyLink(link);
+    if (!platform) return null;
 
     // ---------- X / TWITTER ----------
-    if (isTwitter) {
+    if (platform === 'twitter') {
         const cleanLink = link.split('?')[0]; // también evita pasar de 100 chars en customId
-        const fallbackLink = cleanLink.replace(/(?:www\.)?(twitter|x)\.com/gi, 'fxtwitter.com');
+        const embedUrl = embedLink('twitter', cleanLink, 0);
         let hasVideo = false;
 
         try {
@@ -36,66 +72,55 @@ async function buildSocialReply(rawLink) {
             const media = tweetData?.media?.all || [];
             hasVideo = media.some(m => m.type === 'video' || m.type === 'gif');
         } catch {
-            hasVideo = true; // mismo fallback seguro que en messageCreate
+            hasVideo = true; // fallback seguro: si la API falla, asumimos que podría haber video
         }
 
         const buttons = [
             new ButtonBuilder()
                 .setCustomId(`translate_fx|${cleanLink}`)
                 .setLabel('Traducir')
-                .setStyle(ButtonStyle.Secondary)
+                .setStyle(ButtonStyle.Secondary),
+            switchButton(embedUrl)
         ];
         if (hasVideo) buttons.push(downloadButton());
 
         return {
-            payload: { content: fallbackLink, embeds: [], components: [new ActionRowBuilder().addComponents(buttons)] },
+            payload: { content: embedUrl, embeds: [], components: [new ActionRowBuilder().addComponents(buttons)] },
             cleanupPath: null
         };
     }
 
-    // ---------- TIKTOK / INSTAGRAM ----------
-    if (isTikTok || isInstagram) {
-        const fallbackLink = isTikTok
-            ? link.replace(/(?:www\.)?(?:vm\.|vt\.|v\.)?tiktok\.com/gi, 'tnktok.com')
-            : link.replace(/(?:www\.)?instagram\.com/gi, 'vxinstagram.com');
+    // ---------- INSTAGRAM ----------
+    if (platform === 'instagram') {
+        const embedUrl = embedLink('instagram', link, 0);
+        const hasVideo = await probeHasVideo(link);
 
-        let metadata = null;
-        let hasVideo = false;
-        try {
-            metadata = await youtubedl(link, { dumpJson: true, noWarnings: true });
-            hasVideo = metadata.duration > 0 || (metadata.vcodec && metadata.vcodec !== 'none');
-        } catch {
-            console.log(`[Aviso] yt-dlp no pudo extraer metadatos de ${link}.`);
-        }
+        const buttons = [switchButton(embedUrl)];
+        if (hasVideo) buttons.push(downloadButton());
 
+        return {
+            payload: { content: embedUrl, embeds: [], components: [new ActionRowBuilder().addComponents(buttons)] },
+            cleanupPath: null
+        };
+    }
+
+    // ---------- TIKTOK ----------
+    if (platform === 'tiktok') {
+        const embedUrl = link.replace(/(?:www\.)?(?:vm\.|vt\.|v\.)?tiktok\.com/gi, 'tnktok.com');
+        const hasVideo = await probeHasVideo(link);
         const components = hasVideo ? [new ActionRowBuilder().addComponents(downloadButton())] : [];
 
-        if (isInstagram && metadata) {
-            const embed = new EmbedBuilder()
-                .setColor('#E1306C')
-                .setAuthor({ name: `${metadata.uploader || metadata.creator || 'Usuario'} en Instagram` })
-                .setURL(fallbackLink)
-                .setDescription(`> ${(metadata.title || metadata.description || 'Sin descripción').substring(0, 4000)}`)
-                .setFooter({ text: 'Project Aurora' });
-            if (metadata.thumbnail) embed.setImage(metadata.thumbnail);
-
-            return { payload: { content: ' ', embeds: [embed], components }, cleanupPath: null };
-        }
-
-        return { payload: { content: fallbackLink, embeds: [], components }, cleanupPath: null };
+        return { payload: { content: embedUrl, embeds: [], components }, cleanupPath: null };
     }
 
     // ---------- FACEBOOK ----------
-    if (isFacebook) {
-        const downloadable = ['/reels/', '/share/v/', '/share/r/', '/watch/', 'video.php'].some(p => link.includes(p));
-        if (!downloadable || (link.includes('/watch/') && !link.includes('?v='))) return null;
-
-        const result = await downloadAndPrepareSocialVideo(link);
+    if (platform === 'facebook') {
+        const result = await downloadAndPrepareSocialVideo(link, { format: 'w' });
         return { payload: result.payload, cleanupPath: result.actualFilePath };
     }
 
     // ---------- PINTEREST ----------
-    if (isPinterest) {
+    if (platform === 'pinterest') {
         const pinLink = link.split('?')[0];
         try {
             const result = await downloadAndPrepareSocialVideo(pinLink);
@@ -114,4 +139,4 @@ async function buildSocialReply(rawLink) {
     return null;
 }
 
-module.exports = { buildSocialReply };
+module.exports = { buildSocialReply, classifyLink };

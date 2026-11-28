@@ -1,25 +1,26 @@
-const { ContextMenuCommandBuilder, ApplicationCommandType, AttachmentBuilder } = require('discord.js');
+const { ContextMenuCommandBuilder, ApplicationCommandType } = require('discord.js');
 const fs = require('fs');
 const path = require('path');
 const axios = require('axios');
-const FormData = require('form-data');
 const { exec } = require('child_process');
 const { create } = require('youtube-dl-exec');
 const youtubedl = create('/usr/local/bin/yt-dlp');
+const { MAX_UPLOAD_LABEL } = require('../constants');
+const { uploadOrAttachFile } = require('../utils/fileUploader');
 
 module.exports = {
     data: new ContextMenuCommandBuilder()
         .setName('Convertir a GIF')
         .setType(ApplicationCommandType.Message),
     async execute(interaction) {
-        await interaction.deferReply(); 
+        await interaction.deferReply();
 
         const targetMessage = interaction.targetMessage;
         let videoUrl = null;
 
         const attachment = targetMessage.attachments.find(att => att.contentType && att.contentType.startsWith('video/'));
         if (attachment) videoUrl = attachment.url;
-        
+
         if (!videoUrl) {
             const urlMatch = targetMessage.content.match(/https?:\/\/[^\s]+/);
             if (urlMatch) videoUrl = urlMatch[0];
@@ -47,7 +48,7 @@ module.exports = {
             await interaction.editReply("Procesando fotogramas y optimizando formato...");
 
             const ffmpegCmd = `ffmpeg -i "${inputPath}" -vf "fps=15,scale=500:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse" -c:v gif "${outputPath}" -y`;
-            
+
             await new Promise((resolve, reject) => {
                 exec(ffmpegCmd, (error) => {
                     if (error) reject(error);
@@ -55,31 +56,12 @@ module.exports = {
                 });
             });
 
-            const stats = fs.statSync(outputPath);
-            const fileSizeInMB = stats.size / (1024 * 1024);
-
-            if (fileSizeInMB <= 8) {
-                const finalAttachment = new AttachmentBuilder(outputPath);
-                await interaction.editReply({ 
-                    content: "Conversión finalizada.", 
-                    files: [finalAttachment] 
-                });
-            } else {
-                await interaction.editReply("Transfiriendo archivo pesado a servidor temporal...");
-                
-                const form = new FormData();
-                form.append('reqtype', 'fileupload');
-                form.append('time', '24h');
-                form.append('fileToUpload', fs.createReadStream(outputPath));
-
-                const uploadRes = await axios.post('https://litterbox.catbox.moe/resources/internals/api.php', form, {
-                    headers: form.getHeaders(),
-                    maxBodyLength: Infinity,
-                    maxContentLength: Infinity
-                });
-
-                await interaction.editReply(`El archivo excede el límite de Discord. Enlace de descarga temporal:\n${uploadRes.data}`);
-            }
+            const { payload } = await uploadOrAttachFile(outputPath, {
+                content: "Conversión finalizada.",
+                tooLargeMessage: `El archivo excede el límite de ${MAX_UPLOAD_LABEL} de Discord. Enlace de descarga temporal:`,
+                onLargeFile: () => interaction.editReply("Transfiriendo archivo pesado a servidor temporal...")
+            });
+            await interaction.editReply(payload);
 
         } catch (error) {
             console.error("[Error ContextMenu ConvertToGif]:", error);

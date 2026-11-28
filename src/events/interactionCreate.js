@@ -3,9 +3,10 @@ const axios = require('axios');
 const translationCache = new Map();
 const fs = require('fs');
 const { track } = require('../services/statsService');
-
-// Importamos el servicio que creamos (Ajusta la ruta si es necesario)
 const { downloadAndPrepareSocialVideo } = require('../services/videoService');
+const { nextEmbedLink, switchButton, toOriginalLink } = require('../utils/embedProviders');
+
+const isSwitchButton = id => id === 'switch_embed' || id === 'switch_embed_twitter'; // el segundo es el id antiguo
 
 module.exports = {
     name: 'interactionCreate',
@@ -42,30 +43,20 @@ module.exports = {
         // --------------------------------------------------
         if (interaction.isButton()) {
 
-            // --- BOTÓN: ALTERNAR ENTRE FXTWITTER <-> VXTWITTER ---
-            if (interaction.customId === 'switch_embed_twitter') {
+            // --- BOTÓN: ROTAR ENTRE PROVEEDORES DE EMBED (Twitter: fx/vx, Instagram: vx/ee) ---
+            if (isSwitchButton(interaction.customId)) {
                 await interaction.deferUpdate();
 
                 try {
-                    const currentContent = interaction.message.content;
-                    const usingFx = currentContent.includes('fxtwitter.com');
-
-                    // Cambiamos el dominio en el mensaje
-                    const newContent = usingFx
-                        ? currentContent.replace('fxtwitter.com', 'vxtwitter.com')
-                        : currentContent.replace('vxtwitter.com', 'fxtwitter.com');
+                    const newContent = nextEmbedLink(interaction.message.content);
+                    if (!newContent) {
+                        return interaction.followUp({ content: "No pude cambiar el enlace.", flags: MessageFlags.Ephemeral });
+                    }
 
                     // Reconstruimos los botones: solo cambiamos el nuestro y conservamos los demás
-                    const updatedComponents = interaction.message.components[0].components.map(button => {
-                        if (button.customId === 'switch_embed_twitter') {
-                            return new ButtonBuilder()
-                                .setCustomId('switch_embed_twitter')
-                                .setLabel(usingFx ? 'Usar fxtwitter' : 'Usar vxtwitter')
-                                .setStyle(usingFx ? ButtonStyle.Primary : ButtonStyle.Secondary)
-                                .setEmoji('🔄');
-                        }
-                        return ButtonBuilder.from(button);
-                    });
+                    const updatedComponents = interaction.message.components[0].components.map(button =>
+                        isSwitchButton(button.customId) ? switchButton(newContent) : ButtonBuilder.from(button)
+                    );
 
                     await interaction.editReply({
                         content: newContent,
@@ -73,7 +64,7 @@ module.exports = {
                     });
 
                 } catch (error) {
-                    console.error("Error al alternar el embed de Twitter:", error.message);
+                    console.error("Error al alternar el proveedor de embed:", error.message);
                     await interaction.followUp({ content: "No pude cambiar el enlace.", flags: MessageFlags.Ephemeral });
                 }
                 return;
@@ -122,16 +113,16 @@ module.exports = {
                 return;
             }
 
-            // --- NUEVO: BOTÓN DE DESCARGA ---
+            // --- BOTÓN DE DESCARGA ---
             if (interaction.customId === 'download_social_content') {
-                 track('btn:descargar', interaction.guildId, interaction.user.id);
+                track('btn:descargar', interaction.guildId, interaction.user.id);
                 await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
                 let finalPathToClean = null;
 
                 try {
                     const originalEmbed = interaction.message.embeds[0];
-                    const link = originalEmbed?.url || interaction.message.content.match(/https?:\/\/[^\s]+/)[0];
+                    const link = originalEmbed?.url || interaction.message.content.match(/https?:\/\/[^\s]+/)?.[0];
 
                     if (!link) {
                         return interaction.editReply("No pude encontrar el enlace original de esta publicación.");
@@ -139,10 +130,9 @@ module.exports = {
 
                     await interaction.editReply("📥 Extrayendo y descargando el archivo multimedia...");
 
-                    const cleanLink = link.replace(/(?:fx|vx)twitter\.com/gi, 'x.com');
+                    // Volvemos al dominio original (x.com, instagram.com, tiktok.com) para yt-dlp
+                    const cleanLink = toOriginalLink(link);
                     const result = await downloadAndPrepareSocialVideo(cleanLink);
-
-
 
                     // 1. Enviamos a Discord (Esto lee el disco)
                     await interaction.editReply(result.payload);
@@ -166,7 +156,7 @@ module.exports = {
                 return;
             }
 
-            // --- SISTEMA DE TRADUCCIÓN 
+            // --- SISTEMA DE TRADUCCIÓN
             if (interaction.customId === 'translate_post' || interaction.customId === 'untranslate_post') {
                 await interaction.deferUpdate();
 
@@ -202,7 +192,6 @@ module.exports = {
                     }
 
                     const updatedEmbed = EmbedBuilder.from(originalEmbed).setDescription(updatedText);
-
 
                     const currentComponents = interaction.message.components[0].components;
 
