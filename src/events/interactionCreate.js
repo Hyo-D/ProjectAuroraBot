@@ -2,6 +2,7 @@ const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags
 const axios = require('axios');
 const translationCache = new Map();
 const fs = require('fs');
+const { track } = require('../services/statsService');
 
 // Importamos el servicio que creamos (Ajusta la ruta si es necesario)
 const { downloadAndPrepareSocialVideo } = require('../services/videoService');
@@ -21,6 +22,11 @@ module.exports = {
             }
             try {
                 await command.execute(interaction);
+                track(
+                    interaction.isMessageContextMenuCommand() ? `ctx:${interaction.commandName}` : `/${interaction.commandName}`,
+                    interaction.guildId, interaction.user.id
+                );
+
             } catch (error) {
                 console.error(`Error ejecutando ${interaction.commandName}`, error);
                 if (interaction.replied || interaction.deferred) {
@@ -75,6 +81,7 @@ module.exports = {
 
             // --- NUEVO TRADUCTOR BAJO DEMANDA PARA FXTWITTER ---
             if (interaction.customId.startsWith('translate_fx')) {
+                track('btn:traducir', interaction.guildId, interaction.user.id);
                 // DeferReply efímero para que la traducción sea privada y no ensucie el canal
                 await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
@@ -117,6 +124,7 @@ module.exports = {
 
             // --- NUEVO: BOTÓN DE DESCARGA ---
             if (interaction.customId === 'download_social_content') {
+                 track('btn:descargar', interaction.guildId, interaction.user.id);
                 await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
                 let finalPathToClean = null;
@@ -133,7 +141,7 @@ module.exports = {
 
                     const cleanLink = link.replace(/(?:fx|vx)twitter\.com/gi, 'x.com');
                     const result = await downloadAndPrepareSocialVideo(cleanLink);
-                    
+
 
 
                     // 1. Enviamos a Discord (Esto lee el disco)

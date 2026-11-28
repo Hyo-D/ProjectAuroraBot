@@ -6,11 +6,13 @@ const FormData = require('form-data');
 const { exec } = require('child_process');
 const { create } = require('youtube-dl-exec');
 const youtubedl = create('/usr/local/bin/yt-dlp');
+const { track, countWords } = require('../services/statsService');
 
 module.exports = {
     name: 'messageCreate',
     async execute(message) {
         if (message.author.bot) return;
+        countWords(message); // cuenta palabras antes que nada
 
         const content = message.content;
 
@@ -19,6 +21,7 @@ module.exports = {
         // --------------------------------------------------
         if (content.toLowerCase() === '!togif') {
             let videoUrl = null;
+            track('!togif', message.guildId, message.author.id);
             const processingMsg = await message.reply("Analizando solicitud...");
 
             if (message.reference && message.reference.messageId) {
@@ -128,6 +131,7 @@ module.exports = {
                 let isTwitter = link.includes('twitter.com') || link.includes('x.com');
                 let isTikTok = link.includes('tiktok.com');
                 let isInstagram = link.includes('instagram.com');
+                track(isTwitter ? 'auto:twitter' : isTikTok ? 'auto:tiktok' : 'auto:instagram', message.guildId, message.author.id);
 
                 // 1. CASO DE X / TWITTER
                 if (isTwitter) {
@@ -264,6 +268,7 @@ module.exports = {
                 return; // Ignoramos silenciosamente si es la página principal de Watch sin video
             }
 
+            track('auto:facebook', message.guildId, message.author.id);
             const processingMsg = await message.reply("Procesando enlace de Facebook...");
             const fileName = `aurora_fb_${Date.now()}.mp4`;
             const filePath = path.join(__dirname, fileName);
@@ -338,6 +343,7 @@ module.exports = {
                     await processingMsg.edit({ content: ` `, files: [attachment] });
                     await message.suppressEmbeds(true).catch(() => { });
                 } else {
+                    track('auto:facebook', message.guildId, message.author.id);
                     await processingMsg.edit("El archivo excede los 8MB. Transfiriendo a servidor temporal...");
                     const form = new FormData();
                     form.append('reqtype', 'fileupload');
@@ -350,6 +356,7 @@ module.exports = {
                         maxContentLength: Infinity
                     });
 
+                    track('auto:pinterest', message.guildId, message.author.id);
                     await processingMsg.edit(`Archivo extraído con éxito (Expira en 24h):\n${response.data}`);
                     await message.suppressEmbeds(true).catch(() => { });
                 }
@@ -368,6 +375,7 @@ module.exports = {
                     const imageMatch = pageResponse.data.match(imageRegex);
 
                     if (imageMatch && imageMatch[0]) {
+                        track('auto:pinterest', message.guildId, message.author.id);
                         await processingMsg.edit({ content: ` `, files: [imageMatch[0]] });
                         await message.suppressEmbeds(true).catch(() => { });
                     } else {
