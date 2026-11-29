@@ -2,7 +2,12 @@ const fs = require('fs');
 const axios = require('axios');
 const FormData = require('form-data');
 const { AttachmentBuilder } = require('discord.js');
-const { MAX_UPLOAD_BYTES, CATBOX_URL, CATBOX_TTL } = require('../constants');
+const constants = require('../constants');
+
+const MAX_UPLOAD_BYTES = constants.MAX_UPLOAD_BYTES;
+// Valores por defecto por si constants.js no los define
+const CATBOX_URL = constants.CATBOX_URL || 'https://litterbox.catbox.moe/resources/internals/api.php';
+const CATBOX_TTL = constants.CATBOX_TTL || '24h';
 
 /** Sube un archivo a Litterbox y devuelve la URL temporal. Lanza error si falla. */
 async function uploadToCatbox(filePath) {
@@ -30,6 +35,13 @@ async function uploadToCatbox(filePath) {
  */
 async function uploadOrAttachFile(filePath, { content = ' ', tooLargeMessage, onLargeFile } = {}) {
     const stats = fs.statSync(filePath);
+    const sizeMB = (stats.size / 1024 / 1024).toFixed(2);
+    const limitMB = (MAX_UPLOAD_BYTES / 1024 / 1024).toFixed(2);
+    console.log(`[Upload] ${filePath} -> ${sizeMB}MB (límite: ${limitMB}MB)`);
+
+    if (!Number.isFinite(MAX_UPLOAD_BYTES)) {
+        throw new Error('MAX_UPLOAD_BYTES no está definido: revisa que src/constants.js exporte ese valor.');
+    }
 
     if (stats.size <= MAX_UPLOAD_BYTES) {
         const attachment = new AttachmentBuilder(filePath);
@@ -43,13 +55,13 @@ async function uploadOrAttachFile(filePath, { content = ' ', tooLargeMessage, on
         const prefix = tooLargeMessage || `Archivo demasiado grande para adjuntar (Expira en ${CATBOX_TTL}):`;
         return { payload: { content: `${prefix}\n${url}`, files: [] }, actualFilePath: filePath };
     } catch (error) {
-        console.error("Error al subir a Catbox:", error.message);
+        console.error("Error al subir a Catbox:", error.message, error.response?.status || '', error.response?.data || '');
         // Evitamos que el error 504 rompa el bot
         return {
-            payload: { content: "El archivo excede el límite de Discord y el servidor temporal (Catbox) falló o está saturado.", files: [] },
+            payload: { content: `El archivo pesa ${sizeMB}MB (límite ${limitMB}MB) y el servidor temporal (Catbox) falló: ${error.message}`, files: [] },
             actualFilePath: filePath
         };
     }
 }
 
-module.exports = { uploadOrAttachFile, uploadToCatbox };
+module.exports = { uploadOrAttachFile, uploadToCatbox, CATBOX_TTL };
