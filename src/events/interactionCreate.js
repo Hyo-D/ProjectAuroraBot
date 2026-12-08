@@ -5,6 +5,7 @@ const fs = require('fs');
 const { track } = require('../services/statsService');
 const { downloadAndPrepareSocialVideo } = require('../services/videoService');
 const { nextEmbedLink, switchButton, toOriginalLink } = require('../utils/embedProviders');
+const { COLORS, footer, EMOJIS } = require('../branding');
 
 const isSwitchButton = id => id === 'switch_embed' || id === 'switch_embed_twitter'; // el segundo es el id antiguo
 
@@ -98,11 +99,11 @@ module.exports = {
 
                     // Construimos un embed elegante y privado con el resultado
                     const translationEmbed = new EmbedBuilder()
-                        .setColor('#1DA1F2')
+                        .setColor(COLORS.primary)
                         .setAuthor({ name: `${tweetData.author?.name || 'Usuario'} (@${tweetData.author?.screen_name || ''})` })
                         .setTitle('Traducción de la publicación')
                         .setDescription(`> ${translatedText}\n\n*(Traducido automáticamente al español)*`)
-                        .setFooter({ text: 'Project Aurora' });
+                        .setFooter(footer());
 
                     await interaction.editReply({ embeds: [translationEmbed] });
 
@@ -128,7 +129,7 @@ module.exports = {
                         return interaction.editReply("No pude encontrar el enlace original de esta publicación.");
                     }
 
-                    await interaction.editReply("📥 Extrayendo y descargando el archivo multimedia...");
+                    await interaction.editReply(`${EMOJIS.download} Extrayendo y descargando el archivo multimedia...`);
 
                     // Volvemos al dominio original (x.com, instagram.com, tiktok.com) para yt-dlp
                     const cleanLink = toOriginalLink(link);

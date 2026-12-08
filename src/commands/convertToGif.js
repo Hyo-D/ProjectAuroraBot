@@ -7,6 +7,7 @@ const { create } = require('youtube-dl-exec');
 const youtubedl = create('/usr/local/bin/yt-dlp');
 const { MAX_UPLOAD_LABEL } = require('../constants');
 const { uploadOrAttachFile } = require('../utils/fileUploader');
+const { msg } = require('../branding');
 
 module.exports = {
     data: new ContextMenuCommandBuilder()
@@ -34,7 +35,7 @@ module.exports = {
         const outputPath = path.join(__dirname, `aurora_ctx_${Date.now()}.gif`);
 
         try {
-            await interaction.editReply("Descargando archivo multimedia...");
+            await interaction.editReply(msg('downloading'));
 
             if (videoUrl.includes('discordapp.com') || videoUrl.includes('discord.net')) {
                 const response = await axios({ method: 'GET', url: videoUrl, responseType: 'stream' });
@@ -45,7 +46,7 @@ module.exports = {
                 await youtubedl(videoUrl, { output: inputPath, format: 'w', noWarnings: true });
             }
 
-            await interaction.editReply("Procesando fotogramas y optimizando formato...");
+            await interaction.editReply(msg('processing'));
 
             const ffmpegCmd = `ffmpeg -i "${inputPath}" -vf "fps=15,scale=500:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse" -c:v gif "${outputPath}" -y`;
 
@@ -57,9 +58,9 @@ module.exports = {
             });
 
             const { payload } = await uploadOrAttachFile(outputPath, {
-                content: "Conversión finalizada.",
+                content: msg('done'),
                 tooLargeMessage: `El archivo excede el límite de ${MAX_UPLOAD_LABEL} de Discord. Enlace de descarga temporal:`,
-                onLargeFile: () => interaction.editReply("Transfiriendo archivo pesado a servidor temporal...")
+                onLargeFile: () => interaction.editReply(msg('uploadingLarge'))
             });
             await interaction.editReply(payload);
 

@@ -5,6 +5,7 @@ const axios = require('axios');
 const { exec } = require('child_process');
 const { MAX_UPLOAD_LABEL } = require('../constants');
 const { uploadOrAttachFile } = require('../utils/fileUploader');
+const { msg } = require('../branding');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -41,7 +42,7 @@ module.exports = {
                 writer.on('error', reject);
             });
 
-            await interaction.editReply("Procesando fotogramas y optimizando formato...");
+            await interaction.editReply(msg('processing'));
 
             const ffmpegCmd = `ffmpeg -i "${inputPath}" -vf "fps=15,scale=500:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse" -c:v gif "${outputPath}" -y`;
 
@@ -53,9 +54,9 @@ module.exports = {
             });
 
             const { payload } = await uploadOrAttachFile(outputPath, {
-                content: "Conversión finalizada.",
+                content: msg('done'),
                 tooLargeMessage: `El archivo excede el límite de ${MAX_UPLOAD_LABEL} de Discord. Enlace de descarga temporal:`,
-                onLargeFile: () => interaction.editReply("Transfiriendo archivo pesado a servidor temporal...")
+                onLargeFile: () => interaction.editReply(msg('uploadingLarge'))
             });
             await interaction.editReply(payload);
 

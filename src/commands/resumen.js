@@ -3,6 +3,7 @@ const {
     InteractionContextType, PermissionFlagsBits
 } = require('discord.js');
 const { fetchMessages, buildTranscript, summarize } = require('../services/summaryService');
+const { COLORS, footer } = require('../branding');
 
 const COOLDOWN_MS = 60_000;
 const cooldowns = new Map();
@@ -53,10 +54,10 @@ module.exports = {
             const summary = await summarize(transcript);
 
             const embed = new EmbedBuilder()
-                .setColor('#5865F2')
+                .setColor(COLORS.primary)
                 .setTitle('Resumen de la conversación')
                 .setDescription(summary.slice(0, 4000))
-                .setFooter({ text: `Últimos ${messages.length} mensajes | Project Aurora` });
+                .setFooter(footer(`Últimos ${messages.length} mensajes`));
 
             await interaction.editReply({ embeds: [embed] });
         } catch (error) {

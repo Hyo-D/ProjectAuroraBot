@@ -1,4 +1,5 @@
 const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { COLORS, footer } = require('../branding');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -19,18 +20,19 @@ module.exports = {
         // 2. Información Visual del Usuario
         const userAvatar = interaction.user.displayAvatarURL({ dynamic: true, size: 512 });
 
-        // 3. GIF Personalizado
-        const gifPersonalizadoUrl = 'https://media.discordapp.net/attachments/1454490078918217903/1454650610816126997/cd11a6b1bd039316e1139721a55e96ca.gif?ex=69b01fb3&is=69aece33&hm=7bbab78553b360fa4768b79b455db5e9cbfad02d64d5f58260cabdd33d6d9fc4&';
+        // 3. GIF/Banner. OJO: las URLs de Discord con ?ex=&hm= EXPIRAN.
+        //    Cuando tengas el banner nuevo, súbelo a un hosting estable y pega aquí la URL.
+        const bannerUrl = 'https://media.discordapp.net/attachments/1454490078918217903/1454650610816126997/cd11a6b1bd039316e1139721a55e96ca.gif?ex=69b01fb3&is=69aece33&hm=7bbab78553b360fa4768b79b455db5e9cbfad02d64d5f58260cabdd33d6d9fc4&';
 
-        // 4. CONSTRUCCIÓN DEL EMBED 
+        // 4. CONSTRUCCIÓN DEL EMBED
         const infoEmbed = new EmbedBuilder()
-            .setColor('#2F3136')
+            .setColor(COLORS.neutral)
             .setAuthor({
                 name: `${interaction.user.username}`,
                 iconURL: userAvatar
             })
             .setThumbnail(interaction.client.user.displayAvatarURL())
-            .setImage(gifPersonalizadoUrl)
+            .setImage(bannerUrl)
             .setDescription(
                 `**<:Miku1:1480703103274586222> Desarrollador**\n` +
                 `└ \`Hyo_d\`\n\n` +
@@ -40,7 +42,8 @@ module.exports = {
                 `└ \`${uptime}\`\n\n` +
                 `**<:abacho:1195591404534112376> Servidores**\n` +
                 `└ \`${serverCount}\` servers\n\n`
-            );
+            )
+            .setFooter(footer());
 
         // 5. CREACIÓN DE LOS BOTONES
         const buttonsRow = new ActionRowBuilder()

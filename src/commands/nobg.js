@@ -5,6 +5,7 @@ const axios = require('axios');
 const { exec } = require('child_process');
 const { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL, CATBOX_TTL } = require('../constants');
 const { uploadToCatbox } = require('../utils/fileUploader');
+const { COLORS, footer, msg } = require('../branding');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -42,7 +43,7 @@ module.exports = {
         const outputPath = path.join(__dirname, `aurora_nobg_${timestamp}.png`);
 
         try {
-            await interaction.editReply("Descargando imagen original...");
+            await interaction.editReply(msg('downloading'));
 
             // 3. Descargar la imagen
             const response = await axios({
@@ -85,10 +86,10 @@ module.exports = {
                 const finalAttachment = new AttachmentBuilder(outputPath);
 
                 const embed = new EmbedBuilder()
-                    .setColor('#00FF00')
+                    .setColor(COLORS.success)
                     .setDescription('✨ Fondo eliminado con éxito')
                     .setImage(`attachment://${path.basename(outputPath)}`)
-                    .setFooter({ text: 'Project Aurora | IA Humilde' });
+                    .setFooter(footer('IA Humilde'));
 
                 await interaction.editReply({
                     content: " ",
@@ -96,7 +97,7 @@ module.exports = {
                     files: [finalAttachment]
                 });
             } else {
-                await interaction.editReply(`El resultado PNG excede los ${MAX_UPLOAD_LABEL} de Discord. Transfiriendo a servidor temporal...`);
+                await interaction.editReply(`El resultado PNG excede los ${MAX_UPLOAD_LABEL} de Discord. ${msg('uploadingLarge')}`);
 
                 const url = await uploadToCatbox(outputPath);
 

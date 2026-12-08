@@ -8,6 +8,7 @@ const { track, countWords } = require('../services/statsService');
 const { buildSocialReply, classifyLink } = require('../services/socialService');
 const { uploadOrAttachFile } = require('../utils/fileUploader');
 const { MAX_UPLOAD_LABEL } = require('../constants');
+const { msg: phrase } = require('../branding');
 
 // Enlaces que Aurora procesa automáticamente (el detalle fino lo decide classifyLink)
 const AUTO_LINK_REGEX = /https?:\/\/(?:[a-z0-9-]+\.)*(?:(?:tiktok|twitter|x|instagram|facebook)\.com\/|pinterest\.[a-z.]+\/pin\/|pin\.it\/)[^\s]+/i;
@@ -26,7 +27,7 @@ module.exports = {
         if (content.toLowerCase() === '!togif') {
             let videoUrl = null;
             track('!togif', message.guildId, message.author.id);
-            const processingMsg = await message.reply("Analizando solicitud...");
+            const processingMsg = await message.reply(phrase('analyzing'));
 
             if (message.reference && message.reference.messageId) {
                 const repliedMessage = await message.channel.messages.fetch(message.reference.messageId);
@@ -61,7 +62,7 @@ module.exports = {
             const outputPath = path.join(__dirname, `aurora_pref_${Date.now()}.gif`);
 
             try {
-                await processingMsg.edit("Descargando archivo multimedia...");
+                await processingMsg.edit(phrase('downloading'));
 
                 if (videoUrl.includes('discordapp.com') || videoUrl.includes('discord.net')) {
                     const response = await axios({ method: 'GET', url: videoUrl, responseType: 'stream' });
@@ -72,7 +73,7 @@ module.exports = {
                     await youtubedl(videoUrl, { output: inputPath, format: 'w', noWarnings: true });
                 }
 
-                await processingMsg.edit("Procesando fotogramas y optimizando formato...");
+                await processingMsg.edit(phrase('processing'));
 
                 const ffmpegCmd = `ffmpeg -i "${inputPath}" -vf "fps=15,scale=500:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse" -c:v gif "${outputPath}" -y`;
 
@@ -84,7 +85,7 @@ module.exports = {
                 });
 
                 const { payload } = await uploadOrAttachFile(outputPath, {
-                    content: "Conversión finalizada.",
+                    content: phrase('done'),
                     tooLargeMessage: `El archivo generado excede el límite de ${MAX_UPLOAD_LABEL} de Discord. Enlace de descarga disponible:`,
                     onLargeFile: () => processingMsg.edit(`El archivo resultante excede el límite de ${MAX_UPLOAD_LABEL}. Transfiriendo a servidor temporal...`)
                 });
@@ -112,7 +113,7 @@ module.exports = {
         if (!platform) return; // p. ej. publicaciones de Facebook que no son video: se ignoran en silencio
 
         track(`auto:${platform}`, message.guildId, message.author.id);
-        const processingMsg = await message.reply("Analizando contenido...");
+        const processingMsg = await message.reply(phrase('analyzingLink'));
         let cleanupPath = null;
 
         try {

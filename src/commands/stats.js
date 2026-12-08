@@ -1,12 +1,13 @@
 const { SlashCommandBuilder, EmbedBuilder, InteractionContextType } = require('discord.js');
 const { getOverview, getFeatures, getWords } = require('../services/statsService');
+const { COLORS, footer, NAME } = require('../branding');
 
 const fmt = n => Number(n).toLocaleString('es-MX');
 
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('stats')
-        .setDescription('Estadísticas de Aurora en este servidor.')
+        .setDescription(`Estadísticas de ${NAME} en este servidor.`)
         .setContexts(InteractionContextType.Guild)
         .addSubcommand(s => s.setName('general').setDescription('Resumen general del bot.'))
         .addSubcommand(s => s.setName('funciones').setDescription('Cuántas veces se ha usado cada función.'))
@@ -14,7 +15,7 @@ module.exports = {
 
     async execute(interaction) {
         const sub = interaction.options.getSubcommand();
-        const embed = new EmbedBuilder().setColor('#5865F2').setFooter({ text: 'Project Aurora' });
+        const embed = new EmbedBuilder().setColor(COLORS.primary).setFooter(footer());
 
         if (sub === 'general') {
             const o = getOverview(interaction.guildId);

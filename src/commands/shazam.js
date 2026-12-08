@@ -4,6 +4,7 @@ const path = require('path');
 const axios = require('axios');
 const { exec } = require('child_process');
 const { Shazam, s16LEToSamplesArray } = require('shazam-api');
+const { COLORS, footer, msg } = require('../branding');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -18,7 +19,7 @@ module.exports = {
 
         const attachment = interaction.options.getAttachment('archivo');
         const validTypes = ['video/', 'audio/'];
-        
+
         // Validación estricta de MIME type
         if (!attachment.contentType || !validTypes.some(type => attachment.contentType.startsWith(type))) {
             return interaction.editReply("Error de formato: El archivo adjunto debe ser de tipo video o audio.");
@@ -29,17 +30,17 @@ module.exports = {
         const pcmPath = path.join(__dirname, `${baseName}.pcm`);
 
         try {
-            await interaction.editReply("Descargando archivo en servidor local...");
+            await interaction.editReply(msg('downloading'));
             const response = await axios({ method: 'GET', url: attachment.url, responseType: 'stream' });
             const writer = fs.createWriteStream(inputPath);
             response.data.pipe(writer);
-            await new Promise((resolve, reject) => { 
-                writer.on('finish', resolve); 
-                writer.on('error', reject); 
+            await new Promise((resolve, reject) => {
+                writer.on('finish', resolve);
+                writer.on('error', reject);
             });
 
             await interaction.editReply("Aislando y procesando...");
-            
+
             // FFmpeg recorta los primeros 10 segundos, quita el video y convierte a PCM 16-bit 16000Hz mono
             const ffmpegCmd = `ffmpeg -i "${inputPath}" -t 10 -vn -acodec pcm_s16le -f s16le -ar 16000 -ac 1 "${pcmPath}" -y`;
             await new Promise((resolve, reject) => {
@@ -50,7 +51,7 @@ module.exports = {
             });
 
             await interaction.editReply("Consultando...");
-            
+
             // Carga del audio crudo en memoria y envío a la API
             const shazam = new Shazam();
             const fileContents = fs.readFileSync(pcmPath);
@@ -65,14 +66,14 @@ module.exports = {
             // Extracción de datos exitosa y construcción visual
             const track = shazamResponse.track;
             const embed = new EmbedBuilder()
-                .setColor('#0088FF')
-                .setAuthor({ 
-                    name: 'Identificación Musical', 
-                    iconURL: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c0/Shazam_icon.svg/1200px-Shazam_icon.svg.png' 
+                .setColor(COLORS.primary)
+                .setAuthor({
+                    name: 'Identificación Musical',
+                    iconURL: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c0/Shazam_icon.svg/1200px-Shazam_icon.svg.png'
                 })
                 .setTitle(track.title)
                 .setDescription(`**Artista:** ${track.subtitle}`)
-                .setFooter({ text: 'Project Aurora' });
+                .setFooter(footer());
 
             if (track.images && track.images.coverart) {
                 embed.setThumbnail(track.images.coverart);
